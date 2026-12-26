@@ -13,6 +13,8 @@ showEMAs = input.bool(true, "EMA trend", group=gDisplay)
 showVWAP = input.bool(false, "VWAP", group=gDisplay)
 showTradePlan = input.bool(true, "Entry / SL / TP / R:R plan", group=gDisplay)
 showSignals = input.bool(true, "Confirmed BUY / SELL labels", group=gDisplay)
+showFibTags = input.bool(true, "Fib level tags", group=gDisplay)
+showRRZones = input.bool(true, "Risk / reward shaded zones", group=gDisplay)
 
 // ── SMC
 gSMC = "SMC structure"
@@ -114,11 +116,11 @@ if breakLow
     marketBias := -1
 
 if showStructure and bullChoch
-    label.new(bar_index, low, "CH", style=label.style_label_up, color=color.new(color.teal, 12), textcolor=color.white, size=size.tiny)
+    label.new(bar_index, low, "CHoCH", style=label.style_label_up, color=color.new(color.teal, 12), textcolor=color.white, size=size.tiny)
 else if showStructure and bullBos
     label.new(bar_index, low, "BOS", style=label.style_label_up, color=color.new(color.green, 18), textcolor=color.white, size=size.tiny)
 if showStructure and bearChoch
-    label.new(bar_index, high, "CH", style=label.style_label_down, color=color.new(color.red, 12), textcolor=color.white, size=size.tiny)
+    label.new(bar_index, high, "CHoCH", style=label.style_label_down, color=color.new(color.red, 12), textcolor=color.white, size=size.tiny)
 else if showStructure and bearBos
     label.new(bar_index, high, "BOS", style=label.style_label_down, color=color.new(color.maroon, 18), textcolor=color.white, size=size.tiny)
 
@@ -167,14 +169,14 @@ if bullFVG
     if showZones
         if not na(bullFvgBox)
             box.delete(bullFvgBox)
-        bullFvgBox := box.new(bar_index - 2, bullFvgTop, bar_index + 1, bullFvgBottom, extend=extend.right, bgcolor=color.new(color.teal, 92), border_color=color.new(color.teal, 72))
+        bullFvgBox := box.new(bar_index - 2, bullFvgTop, bar_index + 1, bullFvgBottom, extend=extend.right, bgcolor=color.new(color.teal, 86), border_color=color.new(color.teal, 55), text="BULL FVG", text_color=color.new(color.white, 5), text_size=size.tiny, text_halign=text.align_left)
 if bearFVG
     bearFvgTop := low[2]
     bearFvgBottom := high
     if showZones
         if not na(bearFvgBox)
             box.delete(bearFvgBox)
-        bearFvgBox := box.new(bar_index - 2, bearFvgTop, bar_index + 1, bearFvgBottom, extend=extend.right, bgcolor=color.new(color.red, 93), border_color=color.new(color.red, 74))
+        bearFvgBox := box.new(bar_index - 2, bearFvgTop, bar_index + 1, bearFvgBottom, extend=extend.right, bgcolor=color.new(color.red, 86), border_color=color.new(color.red, 55), text="BEAR FVG", text_color=color.new(color.white, 5), text_size=size.tiny, text_halign=text.align_left)
 
 // ── ORDER BLOCKS: last opposite candle before a confirmed external break.
 // Approximation only; OHLC candles do not reveal actual institutional orders.
@@ -196,14 +198,14 @@ if bullBos or bullChoch
     if showZones and not na(lastDownBar)
         if not na(bullObBox)
             box.delete(bullObBox)
-        bullObBox := box.new(int(lastDownBar), bullObTop, bar_index + 1, bullObBottom, extend=extend.right, bgcolor=color.new(color.blue, 94), border_color=color.new(color.blue, 76))
+        bullObBox := box.new(int(lastDownBar), bullObTop, bar_index + 1, bullObBottom, extend=extend.right, bgcolor=color.new(color.blue, 88), border_color=color.new(color.blue, 58), text="BULL OB", text_color=color.new(color.white, 5), text_size=size.tiny, text_halign=text.align_left)
 if bearBos or bearChoch
     bearObTop := lastUpHigh
     bearObBottom := lastUpLow
     if showZones and not na(lastUpBar)
         if not na(bearObBox)
             box.delete(bearObBox)
-        bearObBox := box.new(int(lastUpBar), bearObTop, bar_index + 1, bearObBottom, extend=extend.right, bgcolor=color.new(color.purple, 94), border_color=color.new(color.purple, 76))
+        bearObBox := box.new(int(lastUpBar), bearObTop, bar_index + 1, bearObBottom, extend=extend.right, bgcolor=color.new(color.purple, 88), border_color=color.new(color.purple, 58), text="BEAR OB", text_color=color.new(color.white, 5), text_size=size.tiny, text_halign=text.align_left)
 
 // ── PREMIUM / DISCOUNT AND FIBONACCI
 rangeValid = not na(swingHigh) and not na(swingLow) and swingHigh > swingLow
@@ -223,6 +225,45 @@ plot(showFib ? equilibrium : na, "Equilibrium 0.5", color=color.new(color.gray, 
 plot(showFib ? fib618 : na, "Directional Fib 0.618", color=color.new(color.yellow, 45), linewidth=1, style=plot.style_linebr)
 plot(showFib ? fib705 : na, "Directional Fib 0.705", color=color.new(color.orange, 40), linewidth=1, style=plot.style_linebr)
 plot(showFib ? fib786 : na, "Directional Fib 0.786", color=color.new(color.yellow, 60), linewidth=1, style=plot.style_linebr)
+
+// Compact current-range Fibonacci guide. Lines and tags stay at the right edge,
+// instead of drawing repeated labels across historical candles.
+var line fib50Line = na
+var line fib618Line = na
+var line fib705Line = na
+var line fib786Line = na
+var label fib50Tag = na
+var label fib618Tag = na
+var label fib705Tag = na
+var label fib786Tag = na
+if barstate.islast
+    if showFib and rangeValid
+        if na(fib50Line)
+            fib50Line := line.new(bar_index - 15, fib50, bar_index + 5, fib50, color=color.new(color.gray, 45), style=line.style_dotted)
+            fib618Line := line.new(bar_index - 15, fib618, bar_index + 5, fib618, color=color.new(color.yellow, 15))
+            fib705Line := line.new(bar_index - 15, fib705, bar_index + 5, fib705, color=color.new(color.orange, 10), style=line.style_dashed)
+            fib786Line := line.new(bar_index - 15, fib786, bar_index + 5, fib786, color=color.new(color.yellow, 35))
+        line.set_xy1(fib50Line, bar_index - 15, fib50), line.set_xy2(fib50Line, bar_index + 5, fib50)
+        line.set_xy1(fib618Line, bar_index - 15, fib618), line.set_xy2(fib618Line, bar_index + 5, fib618)
+        line.set_xy1(fib705Line, bar_index - 15, fib705), line.set_xy2(fib705Line, bar_index + 5, fib705)
+        line.set_xy1(fib786Line, bar_index - 15, fib786), line.set_xy2(fib786Line, bar_index + 5, fib786)
+        if showFibTags
+            if na(fib50Tag)
+                fib50Tag := label.new(bar_index + 6, fib50, "0.500 EQ", style=label.style_label_left, color=color.new(color.gray, 35), textcolor=color.white, size=size.tiny)
+                fib618Tag := label.new(bar_index + 6, fib618, "0.618", style=label.style_label_left, color=color.new(color.yellow, 20), textcolor=color.black, size=size.tiny)
+                fib705Tag := label.new(bar_index + 6, fib705, "0.705 GOLD", style=label.style_label_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.tiny)
+                fib786Tag := label.new(bar_index + 6, fib786, "0.786", style=label.style_label_left, color=color.new(color.yellow, 35), textcolor=color.black, size=size.tiny)
+            label.set_xy(fib50Tag, bar_index + 6, fib50)
+            label.set_xy(fib618Tag, bar_index + 6, fib618)
+            label.set_xy(fib705Tag, bar_index + 6, fib705)
+            label.set_xy(fib786Tag, bar_index + 6, fib786)
+    else
+        if not na(fib50Line)
+            line.delete(fib50Line), line.delete(fib618Line), line.delete(fib705Line), line.delete(fib786Line)
+            fib50Line := na, fib618Line := na, fib705Line := na, fib786Line := na
+        if not na(fib50Tag)
+            label.delete(fib50Tag), label.delete(fib618Tag), label.delete(fib705Tag), label.delete(fib786Tag)
+            fib50Tag := na, fib618Tag := na, fib705Tag := na, fib786Tag := na
 
 // ── POI RETEST AND SETUP SEQUENCE
 bullFvgRetest = not na(bullFvgTop) and low <= bullFvgTop and high >= bullFvgBottom
@@ -305,6 +346,13 @@ var line tp1Line = na
 var line tp2Line = na
 var line tp3Line = na
 var label planLabel = na
+var label entryTag = na
+var label stopTag = na
+var label tp1Tag = na
+var label tp2Tag = na
+var label tp3Tag = na
+var box riskZone = na
+var box rewardZone = na
 var float planEntry = na
 var float planStop = na
 var float planTP1 = na
@@ -325,6 +373,12 @@ if showTradePlan and (newBull or newBear)
         line.delete(tp3Line)
     if not na(planLabel)
         label.delete(planLabel)
+    if not na(entryTag)
+        label.delete(entryTag), label.delete(stopTag), label.delete(tp1Tag), label.delete(tp2Tag), label.delete(tp3Tag)
+    if not na(riskZone)
+        box.delete(riskZone)
+    if not na(rewardZone)
+        box.delete(rewardZone)
 
     planEntry := close
     float structuralStop = newBull ? (not na(swingLow) ? swingLow : low) : (not na(swingHigh) ? swingHigh : high)
@@ -340,6 +394,14 @@ if showTradePlan and (newBull or newBear)
     tp2Line := line.new(bar_index, planTP2, bar_index + planBars, planTP2, color=color.new(color.lime, 5), width=2)
     tp3Line := line.new(bar_index, planTP3, bar_index + planBars, planTP3, color=color.new(color.green, 25), width=1, style=line.style_dotted)
     planLabel := label.new(bar_index + 1, planEntry, (newBull ? "BUY" : "SELL") + "  |  R:R 1:" + str.tostring(planRR, "#.0"), style=label.style_label_left, color=newBull ? color.new(color.green, 15) : color.new(color.red, 15), textcolor=color.white, size=size.tiny)
+    entryTag := label.new(bar_index + planBars, planEntry, "ENTRY", style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.tiny)
+    stopTag := label.new(bar_index + planBars, planStop, "SL", style=label.style_label_left, color=color.new(color.red, 12), textcolor=color.white, size=size.tiny)
+    tp1Tag := label.new(bar_index + planBars, planTP1, "TP1  1:" + str.tostring(rr1, "#.0"), style=label.style_label_left, color=color.new(color.green, 35), textcolor=color.white, size=size.tiny)
+    tp2Tag := label.new(bar_index + planBars, planTP2, "TP2  1:" + str.tostring(rr2, "#.0"), style=label.style_label_left, color=color.new(color.green, 10), textcolor=color.white, size=size.tiny)
+    tp3Tag := label.new(bar_index + planBars, planTP3, "TP3  1:" + str.tostring(rr3, "#.0"), style=label.style_label_left, color=color.new(color.green, 35), textcolor=color.white, size=size.tiny)
+    if showRRZones
+        riskZone := box.new(bar_index, math.max(planEntry, planStop), bar_index + planBars, math.min(planEntry, planStop), bgcolor=color.new(color.red, 91), border_color=color.new(color.red, 100))
+        rewardZone := box.new(bar_index, math.max(planEntry, planTP2), bar_index + planBars, math.min(planEntry, planTP2), bgcolor=color.new(color.green, 92), border_color=color.new(color.green, 100))
 
 if showSignals and newBull
     label.new(bar_index, low, "BUY", style=label.style_label_up, color=color.new(color.green, 5), textcolor=color.white, size=size.tiny)
