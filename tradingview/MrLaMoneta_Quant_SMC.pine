@@ -221,10 +221,7 @@ discount = rangeValid and close < equilibrium
 premium = rangeValid and close > equilibrium
 inBullGolden = rangeValid and marketBias == 1 and close <= fib618 and close >= fib786
 inBearGolden = rangeValid and marketBias == -1 and close >= fib618 and close <= fib786
-plot(showFib ? equilibrium : na, "Equilibrium 0.5", color=color.new(color.gray, 72), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib618 : na, "Directional Fib 0.618", color=color.new(color.yellow, 45), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib705 : na, "Directional Fib 0.705", color=color.new(color.orange, 40), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib786 : na, "Directional Fib 0.786", color=color.new(color.yellow, 60), linewidth=1, style=plot.style_linebr)
+// Fibonacci is drawn with four compact line objects and right-edge tags below.
 
 // Compact current-range Fibonacci guide. Lines and tags stay at the right edge,
 // instead of drawing repeated labels across historical candles.
@@ -243,10 +240,14 @@ if barstate.islast
             fib618Line := line.new(bar_index - 15, fib618, bar_index + 5, fib618, color=color.new(color.yellow, 15))
             fib705Line := line.new(bar_index - 15, fib705, bar_index + 5, fib705, color=color.new(color.orange, 10), style=line.style_dashed)
             fib786Line := line.new(bar_index - 15, fib786, bar_index + 5, fib786, color=color.new(color.yellow, 35))
-        line.set_xy1(fib50Line, bar_index - 15, fib50), line.set_xy2(fib50Line, bar_index + 5, fib50)
-        line.set_xy1(fib618Line, bar_index - 15, fib618), line.set_xy2(fib618Line, bar_index + 5, fib618)
-        line.set_xy1(fib705Line, bar_index - 15, fib705), line.set_xy2(fib705Line, bar_index + 5, fib705)
-        line.set_xy1(fib786Line, bar_index - 15, fib786), line.set_xy2(fib786Line, bar_index + 5, fib786)
+        line.set_xy1(fib50Line, bar_index - 15, fib50)
+        line.set_xy2(fib50Line, bar_index + 5, fib50)
+        line.set_xy1(fib618Line, bar_index - 15, fib618)
+        line.set_xy2(fib618Line, bar_index + 5, fib618)
+        line.set_xy1(fib705Line, bar_index - 15, fib705)
+        line.set_xy2(fib705Line, bar_index + 5, fib705)
+        line.set_xy1(fib786Line, bar_index - 15, fib786)
+        line.set_xy2(fib786Line, bar_index + 5, fib786)
         if showFibTags
             if na(fib50Tag)
                 fib50Tag := label.new(bar_index + 6, fib50, "0.500 EQ", style=label.style_label_left, color=color.new(color.gray, 35), textcolor=color.white, size=size.tiny)
@@ -259,11 +260,23 @@ if barstate.islast
             label.set_xy(fib786Tag, bar_index + 6, fib786)
     else
         if not na(fib50Line)
-            line.delete(fib50Line), line.delete(fib618Line), line.delete(fib705Line), line.delete(fib786Line)
-            fib50Line := na, fib618Line := na, fib705Line := na, fib786Line := na
+            line.delete(fib50Line)
+            line.delete(fib618Line)
+            line.delete(fib705Line)
+            line.delete(fib786Line)
+            fib50Line := na
+            fib618Line := na
+            fib705Line := na
+            fib786Line := na
         if not na(fib50Tag)
-            label.delete(fib50Tag), label.delete(fib618Tag), label.delete(fib705Tag), label.delete(fib786Tag)
-            fib50Tag := na, fib618Tag := na, fib705Tag := na, fib786Tag := na
+            label.delete(fib50Tag)
+            label.delete(fib618Tag)
+            label.delete(fib705Tag)
+            label.delete(fib786Tag)
+            fib50Tag := na
+            fib618Tag := na
+            fib705Tag := na
+            fib786Tag := na
 
 // ── POI RETEST AND SETUP SEQUENCE
 bullFvgRetest = not na(bullFvgTop) and low <= bullFvgTop and high >= bullFvgBottom
@@ -374,7 +387,11 @@ if showTradePlan and (newBull or newBear)
     if not na(planLabel)
         label.delete(planLabel)
     if not na(entryTag)
-        label.delete(entryTag), label.delete(stopTag), label.delete(tp1Tag), label.delete(tp2Tag), label.delete(tp3Tag)
+        label.delete(entryTag)
+        label.delete(stopTag)
+        label.delete(tp1Tag)
+        label.delete(tp2Tag)
+        label.delete(tp3Tag)
     if not na(riskZone)
         box.delete(riskZone)
     if not na(rewardZone)
