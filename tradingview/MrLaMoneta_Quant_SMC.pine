@@ -1,0 +1,191 @@
+//@version=6
+indicator("MR LA MONETA | Clean Quant + SMC", overlay=true, max_labels_count=35, max_boxes_count=12, max_lines_count=20)
+
+// ── INPUTS
+g1 = "SMC"
+swingLen = input.int(5, "Swing length", minval=2, group=g1)
+showStructure = input.bool(true, "BOS / CHoCH", group=g1)
+showSweeps = input.bool(true, "Liquidity sweeps", group=g1)
+showFVG = input.bool(true, "Latest FVG only", group=g1)
+showOB = input.bool(true, "Latest order block only", group=g1)
+showPD = input.bool(true, "Premium / discount", group=g1)
+
+g2 = "Quant"
+ema1Len = input.int(20, "EMA fast", group=g2)
+ema2Len = input.int(50, "EMA medium", group=g2)
+ema3Len = input.int(200, "EMA slow", group=g2)
+rsiLen = input.int(14, "RSI", group=g2)
+atrLen = input.int(14, "ATR", group=g2)
+showEMAs = input.bool(true, "Show EMAs", group=g2)
+showVWAP = input.bool(false, "Show VWAP", group=g2)
+
+g3 = "Multi-timeframe"
+tfW = input.timeframe("W", "Weekly", group=g3)
+tfD = input.timeframe("D", "Daily", group=g3)
+tf4H = input.timeframe("240", "4H", group=g3)
+tf1H = input.timeframe("60", "1H", group=g3)
+tf15 = input.timeframe("15", "15M", group=g3)
+
+g4 = "Signals"
+minScore = input.float(65, "Minimum model score", minval=50, maxval=95, group=g4)
+showSignal = input.bool(true, "Show confirmed signals", group=g4)
+
+// ── QUANT INDICATORS
+emaFast = ta.ema(close, ema1Len)
+emaMid = ta.ema(close, ema2Len)
+emaSlow = ta.ema(close, ema3Len)
+rsiVal = ta.rsi(close, rsiLen)
+atrVal = ta.atr(atrLen)
+[macd, macdSig, macdHist] = ta.macd(close, 12, 26, 9)
+[diP, diM, adx] = ta.dmi(14, 14)
+vwapVal = ta.vwap(hlc3)
+volAvg = ta.sma(volume, 20)
+volStrong = not na(volAvg) and volAvg > 0 and volume > volAvg * 1.2
+
+// Completed higher-timeframe candles only.
+mtf(tf) =>
+    request.security(syminfo.tickerid, tf, ta.ema(close, 50)[1] > ta.ema(close, 200)[1] ? 1 : ta.ema(close, 50)[1] < ta.ema(close, 200)[1] ? -1 : 0, lookahead=barmerge.lookahead_on)
+wTrend = mtf(tfW)
+dTrend = mtf(tfD)
+h4Trend = mtf(tf4H)
+h1Trend = mtf(tf1H)
+m15Trend = mtf(tf15)
+mtfBull = (wTrend == 1 ? 1 : 0) + (dTrend == 1 ? 1 : 0) + (h4Trend == 1 ? 1 : 0) + (h1Trend == 1 ? 1 : 0) + (m15Trend == 1 ? 1 : 0)
+mtfBear = (wTrend == -1 ? 1 : 0) + (dTrend == -1 ? 1 : 0) + (h4Trend == -1 ? 1 : 0) + (h1Trend == -1 ? 1 : 0) + (m15Trend == -1 ? 1 : 0)
+
+// ── STRUCTURE
+ph = ta.pivothigh(high, swingLen, swingLen)
+pl = ta.pivotlow(low, swingLen, swingLen)
+var float swingH = na
+var float swingL = na
+var int bias = 0
+if not na(ph)
+    swingH := ph
+if not na(pl)
+    swingL := pl
+breakUp = not na(swingH) and ta.crossover(close, swingH)
+breakDn = not na(swingL) and ta.crossunder(close, swingL)
+bullChoch = breakUp and bias == -1
+bearChoch = breakDn and bias == 1
+bullBos = breakUp and bias != -1
+bearBos = breakDn and bias != 1
+if breakUp
+    bias := 1
+if breakDn
+    bias := -1
+
+// Small labels, only at confirmed structure breaks.
+if showStructure and bullChoch
+    label.new(bar_index, low, "CH", style=label.style_label_up, color=color.new(color.green, 15), textcolor=color.white, size=size.tiny)
+else if showStructure and bullBos
+    label.new(bar_index, low, "BOS", style=label.style_label_up, color=color.new(color.teal, 20), textcolor=color.white, size=size.tiny)
+if showStructure and bearChoch
+    label.new(bar_index, high, "CH", style=label.style_label_down, color=color.new(color.red, 15), textcolor=color.white, size=size.tiny)
+else if showStructure and bearBos
+    label.new(bar_index, high, "BOS", style=label.style_label_down, color=color.new(color.maroon, 20), textcolor=color.white, size=size.tiny)
+
+// ── LIQUIDITY SWEEPS
+bullSweep = not na(swingL) and low < swingL and close > swingL
+bearSweep = not na(swingH) and high > swingH and close < swingH
+if showSweeps and bullSweep
+    label.new(bar_index, low, "SSL", style=label.style_label_up, color=color.new(color.aqua, 20), textcolor=color.black, size=size.tiny)
+if showSweeps and bearSweep
+    label.new(bar_index, high, "BSL", style=label.style_label_down, color=color.new(color.orange, 20), textcolor=color.black, size=size.tiny)
+
+// ── ONLY THE MOST RECENT FVG BOX IN EACH DIRECTION
+bullFVG = bar_index > 2 and low > high[2]
+bearFVG = bar_index > 2 and high < low[2]
+var box bullGap = na
+var box bearGap = na
+if showFVG and bullFVG
+    if not na(bullGap)
+        box.delete(bullGap)
+    bullGap := box.new(bar_index - 2, low, bar_index + 1, high[2], extend=extend.right, bgcolor=color.new(color.teal, 91), border_color=color.new(color.teal, 65))
+if showFVG and bearFVG
+    if not na(bearGap)
+        box.delete(bearGap)
+    bearGap := box.new(bar_index - 2, low[2], bar_index + 1, high, extend=extend.right, bgcolor=color.new(color.red, 92), border_color=color.new(color.red, 70))
+
+// ── LATEST APPROXIMATE ORDER BLOCK ONLY
+lastDownHigh = ta.valuewhen(close < open, high, 0)
+lastDownLow = ta.valuewhen(close < open, low, 0)
+lastUpHigh = ta.valuewhen(close > open, high, 0)
+lastUpLow = ta.valuewhen(close > open, low, 0)
+lastDownBar = ta.valuewhen(close < open, bar_index, 0)
+lastUpBar = ta.valuewhen(close > open, bar_index, 0)
+var box bullOB = na
+var box bearOB = na
+if showOB and bullBos and not na(lastDownBar)
+    if not na(bullOB)
+        box.delete(bullOB)
+    bullOB := box.new(int(lastDownBar), lastDownHigh, bar_index + 1, lastDownLow, extend=extend.right, bgcolor=color.new(color.blue, 93), border_color=color.new(color.blue, 70))
+if showOB and bearBos and not na(lastUpBar)
+    if not na(bearOB)
+        box.delete(bearOB)
+    bearOB := box.new(int(lastUpBar), lastUpHigh, bar_index + 1, lastUpLow, extend=extend.right, bgcolor=color.new(color.purple, 93), border_color=color.new(color.purple, 70))
+
+// ── PREMIUM / DISCOUNT RANGE
+mid = not na(swingH) and not na(swingL) ? (swingH + swingL) / 2 : na
+plot(showPD ? mid : na, "Equilibrium", color=color.new(color.gray, 65), linewidth=1, style=plot.style_linebr)
+
+// ── CANDLE CONFIRMATION
+body = math.abs(close - open)
+bullEngulf = close > open and close[1] < open[1] and close >= open[1] and open <= close[1]
+bearEngulf = close < open and close[1] > open[1] and close <= open[1] and open >= close[1]
+bullDisplace = close > open and body > atrVal * 0.7
+bearDisplace = close < open and body > atrVal * 0.7
+
+// ── COMPOSITE MODEL SCORE (score, not calibrated probability)
+float bull = 0
+float bear = 0
+bull += bias == 1 ? 12 : 0
+bear += bias == -1 ? 12 : 0
+bull += bullSweep ? 10 : 0
+bear += bearSweep ? 10 : 0
+bull += bullFVG ? 5 : 0
+bear += bearFVG ? 5 : 0
+bull += bullBos or bullChoch ? 8 : 0
+bear += bearBos or bearChoch ? 8 : 0
+bull += not na(mid) and close < mid ? 5 : 0
+bear += not na(mid) and close > mid ? 5 : 0
+bull += emaFast > emaMid and emaMid > emaSlow ? 8 : 0
+bear += emaFast < emaMid and emaMid < emaSlow ? 8 : 0
+bull += rsiVal > 55 ? 5 : 0
+bear += rsiVal < 45 ? 5 : 0
+bull += macdHist > 0 ? 5 : 0
+bear += macdHist < 0 ? 5 : 0
+bull += diP > diM and adx > 18 ? 5 : 0
+bear += diM > diP and adx > 18 ? 5 : 0
+bull += volStrong and close > open ? 4 : 0
+bear += volStrong and close < open ? 4 : 0
+bull += not na(vwapVal) and close > vwapVal ? 3 : 0
+bear += not na(vwapVal) and close < vwapVal ? 3 : 0
+bull += bullEngulf or bullDisplace ? 5 : 0
+bear += bearEngulf or bearDisplace ? 5 : 0
+bull += mtfBull * 2
+bear += mtfBear * 2
+total = bull + bear
+bullScore = total > 0 ? bull / total * 100 : 50
+bearScore = total > 0 ? bear / total * 100 : 50
+bullSetup = bullScore >= minScore and bullScore > bearScore
+bearSetup = bearScore >= minScore and bearScore > bullScore
+
+// One compact signal label only when the state changes.
+newBullSignal = barstate.isconfirmed and bullSetup and not bullSetup[1]
+newBearSignal = barstate.isconfirmed and bearSetup and not bearSetup[1]
+if showSignal and newBullSignal
+    label.new(bar_index, low, "BUY", style=label.style_label_up, color=color.new(color.green, 10), textcolor=color.white, size=size.tiny)
+if showSignal and newBearSignal
+    label.new(bar_index, high, "SELL", style=label.style_label_down, color=color.new(color.red, 10), textcolor=color.white, size=size.tiny)
+
+// ── CLEAN CHART LINES
+plot(showEMAs ? emaFast : na, "EMA 20", color=color.new(color.yellow, 15), linewidth=1)
+plot(showEMAs ? emaMid : na, "EMA 50", color=color.new(color.orange, 10), linewidth=1)
+plot(showEMAs ? emaSlow : na, "EMA 200", color=color.new(color.red, 20), linewidth=2)
+plot(showVWAP ? vwapVal : na, "VWAP", color=color.new(color.aqua, 20), linewidth=1)
+
+// Alerts
+alertcondition(newBullSignal, "Mr La Moneta BUY setup", "New bullish Quant + SMC setup")
+alertcondition(newBearSignal, "Mr La Moneta SELL setup", "New bearish Quant + SMC setup")
+alertcondition(bullBos or bearBos or bullChoch or bearChoch, "Structure break", "BOS or CHoCH detected")
+alertcondition(bullSweep or bearSweep, "Liquidity sweep", "Possible liquidity sweep detected")
