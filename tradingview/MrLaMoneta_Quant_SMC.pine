@@ -13,7 +13,6 @@ showEMAs = input.bool(true, "EMA trend", group=gDisplay)
 showVWAP = input.bool(false, "VWAP", group=gDisplay)
 showTradePlan = input.bool(true, "Entry / SL / TP / R:R plan", group=gDisplay)
 showSignals = input.bool(true, "Confirmed BUY / SELL labels", group=gDisplay)
-minimalLabels = input.bool(true, "Tiny chart labels", group=gDisplay)
 
 // ── SMC
 gSMC = "SMC structure"
@@ -148,6 +147,10 @@ if showLiquidity and sellSideSweep
 // This is a price-action approximation, not an order-book measurement.
 bullInducement = not na(internalLow) and low < internalLow and close > internalLow and not sellSideSweep
 bearInducement = not na(internalHigh) and high > internalHigh and close < internalHigh and not buySideSweep
+if showLiquidity and bullInducement
+    label.new(bar_index, low, "IND", style=label.style_label_up, color=color.new(color.teal, 35), textcolor=color.white, size=size.tiny)
+if showLiquidity and bearInducement
+    label.new(bar_index, high, "IND", style=label.style_label_down, color=color.new(color.orange, 35), textcolor=color.white, size=size.tiny)
 
 // ── FVG ZONES (latest bullish and bearish imbalance)
 bullFVG = bar_index > 2 and low > high[2]
@@ -205,18 +208,21 @@ if bearBos or bearChoch
 // ── PREMIUM / DISCOUNT AND FIBONACCI
 rangeValid = not na(swingHigh) and not na(swingLow) and swingHigh > swingLow
 equilibrium = rangeValid ? (swingHigh + swingLow) / 2.0 : na
-fib50 = rangeValid ? swingLow + (swingHigh - swingLow) * 0.50 : na
-fib618 = rangeValid ? swingLow + (swingHigh - swingLow) * 0.618 : na
-fib705 = rangeValid ? swingLow + (swingHigh - swingLow) * 0.705 : na
-fib786 = rangeValid ? swingLow + (swingHigh - swingLow) * 0.786 : na
+rangeSize = rangeValid ? swingHigh - swingLow : na
+fib50 = rangeValid ? equilibrium : na
+// Correct retracement orientation: bullish impulse retraces down from swing high;
+// bearish impulse retraces up from swing low.
+fib618 = rangeValid ? (marketBias == 1 ? swingHigh - rangeSize * 0.618 : swingLow + rangeSize * 0.618) : na
+fib705 = rangeValid ? (marketBias == 1 ? swingHigh - rangeSize * 0.705 : swingLow + rangeSize * 0.705) : na
+fib786 = rangeValid ? (marketBias == 1 ? swingHigh - rangeSize * 0.786 : swingLow + rangeSize * 0.786) : na
 discount = rangeValid and close < equilibrium
 premium = rangeValid and close > equilibrium
-inBullGolden = rangeValid and close >= fib618 and close <= fib786
-inBearGolden = rangeValid and close <= fib618 and close >= fib50
+inBullGolden = rangeValid and marketBias == 1 and close <= fib618 and close >= fib786
+inBearGolden = rangeValid and marketBias == -1 and close >= fib618 and close <= fib786
 plot(showFib ? equilibrium : na, "Equilibrium 0.5", color=color.new(color.gray, 72), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib618 : na, "Fib 0.618", color=color.new(color.yellow, 45), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib705 : na, "Fib 0.705", color=color.new(color.orange, 40), linewidth=1, style=plot.style_linebr)
-plot(showFib ? fib786 : na, "Fib 0.786", color=color.new(color.yellow, 60), linewidth=1, style=plot.style_linebr)
+plot(showFib ? fib618 : na, "Directional Fib 0.618", color=color.new(color.yellow, 45), linewidth=1, style=plot.style_linebr)
+plot(showFib ? fib705 : na, "Directional Fib 0.705", color=color.new(color.orange, 40), linewidth=1, style=plot.style_linebr)
+plot(showFib ? fib786 : na, "Directional Fib 0.786", color=color.new(color.yellow, 60), linewidth=1, style=plot.style_linebr)
 
 // ── POI RETEST AND SETUP SEQUENCE
 bullFvgRetest = not na(bullFvgTop) and low <= bullFvgTop and high >= bullFvgBottom
